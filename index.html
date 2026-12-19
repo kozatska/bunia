@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>My Videos</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 22px;
+    background: #f4f1ea;
+    color: #1f1f1f;
+  }
+  header { padding: 24px; text-align: center; }
+  h1 { margin: 0; font-size: 2rem; }
+  #status { text-align: center; padding: 40px; }
+
+  /* Grid of big video cards */
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 24px;
+    padding: 0 24px 48px;
+  }
+  .card {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .card:focus-visible { outline: 5px solid #2a6df4; outline-offset: 4px; }
+  .card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .card .text { padding: 14px 18px 18px; }
+  .card .title { font-weight: 600; line-height: 1.3; }
+  .card .creator { margin-top: 6px; color: #555; font-size: 0.85em; }
+
+  /* Full-screen player */
+  #player {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    display: none;
+    flex-direction: column;
+    z-index: 10;
+  }
+  #player.open { display: flex; }
+  #close {
+    margin: 16px;
+    align-self: flex-start;
+    padding: 18px 36px;
+    font-size: 1.3rem;
+    font-weight: 700;
+    border: none;
+    border-radius: 999px;
+    background: #fff;
+    color: #000;
+    cursor: pointer;
+  }
+  #close:focus-visible { outline: 5px solid #2a6df4; outline-offset: 4px; }
+  #frame-holder { flex: 1; display: flex; }
+  #frame-holder iframe { flex: 1; border: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+
+<header><h1>My Videos</h1></header>
+<p id="status">Loading…</p>
+<main id="grid"></main>
+
+<div id="player" role="dialog" aria-modal="true" aria-label="Video player">
+  <button id="close">✕ Back to videos</button>
+  <div id="frame-holder"></div>
+</div>
+
+<script>
+  const grid = document.getElementById("grid");
+  const statusText = document.getElementById("status");
+  const player = document.getElementById("player");
+  const frameHolder = document.getElementById("frame-holder");
+  const closeButton = document.getElementById("close");
+  let lastCard = null;
+
+  function makeCard(video) {
+    const card = document.createElement("button");
+    card.className = "card";
+    card.setAttribute("aria-label", video.title + ", by " + video.creator);
+
+    const img = document.createElement("img");
+    img.src = video.thumbnail;
+    img.alt = "";
+    img.loading = "lazy";
+
+    const text = document.createElement("div");
+    text.className = "text";
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = video.title;
+    const creator = document.createElement("div");
+    creator.className = "creator";
+    creator.textContent = video.creator;
+    text.append(title, creator);
+
+    card.append(img, text);
+    card.addEventListener("click", () => openVideo(video, card));
+    return card;
+  }
+
+  function openVideo(video, card) {
+    lastCard = card;
+    // rel=0: suggestions at the end stay on the same creator
+    // youtube-nocookie: YouTube's privacy-enhanced player
+    const src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(video.id) +
+                "?autoplay=1&rel=0&playsinline=1&cc_load_policy=1";
+    const iframe = document.createElement("iframe");
+    iframe.src = src;
+    iframe.title = video.title;
+    iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    iframe.allowFullscreen = true;
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    frameHolder.replaceChildren(iframe);
+    player.classList.add("open");
+    closeButton.focus();
+  }
+
+  function closeVideo() {
+    frameHolder.replaceChildren(); // removing the player stops the video
+    player.classList.remove("open");
+    if (lastCard) lastCard.focus();
+  }
+
+  closeButton.addEventListener("click", closeVideo);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && player.classList.contains("open")) closeVideo();
+  });
+
+  fetch("videos.json", { cache: "no-store" })
+    .then((r) => r.json())
+    .then((videos) => {
+      if (!videos.length) { statusText.textContent = "No videos yet."; return; }
+      statusText.remove();
+      videos.forEach((v) => grid.appendChild(makeCard(v)));
+    })
+    .catch(() => {
+      statusText.textContent = "Videos couldn't load. Please try again later.";
+    });
+</script>
+</body>
+</html>

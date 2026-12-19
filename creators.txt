@@ -1,0 +1,11 @@
+# One creator per line: Name, ChannelID
+# Channel IDs start with UC and are 24 characters long.
+# Lines starting with # are notes and are ignored.
+NatGeoAnimals, UCDPk9MG2RexnOMGTD-YnSnA
+zhorzhyny, UCusipZlxJJH36g3qcFw7iQg
+UkrainianBandura, UCs11A4sH4lKtQflB6HGNaTQ
+TheKiffness, UCFy846QdKs3LbLgBpSqPcdg
+naturepbs, UCcBp_9YPyma4c3HTadmRJ3Q
+bbcearth, UCwmZiChSryoWQCZMIQezgTg
+UkrainianSongsLive, UCqu7QdNQ5OrezFz0WWW0v8w
+ianko75, UCty1uWSR7tr-gE54xXlXMmQ
