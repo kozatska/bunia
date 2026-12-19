@@ -7,8 +7,8 @@ import json
 import urllib.request
 import xml.etree.ElementTree as ET
 
-VIDEOS_PER_CREATOR = 10   # how many recent videos to keep from each creator
-MAX_VIDEOS_TOTAL = 400    # cap on the total number shown on the page
+VIDEOS_PER_CREATOR = 15   # how many recent videos to keep from each creator
+MAX_VIDEOS_TOTAL = 1500    # cap on the total number shown on the page
 
 NS = {
     "atom": "http://www.w3.org/2005/Atom",
