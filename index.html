@@ -87,43 +87,13 @@
     height: 100%;
     border: 0;
   }
-  .play {
+  .media img.thumb {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    padding: 0;
-    border: none;
-    background: #000;
-    cursor: pointer;
-  }
-  .play img {
-    width: 100%;
-    height: 100%;
     object-fit: cover;
-    display: block;
   }
-  .play .circle {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 92px;
-    height: 92px;
-    margin: -46px 0 0 -46px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.92);
-    box-shadow: 0 3px 14px rgba(0,0,0,0.3);
-  }
-  .play .circle::after {
-    content: "";
-    position: absolute;
-    left: 36px;
-    top: 26px;
-    border-style: solid;
-    border-width: 20px 0 20px 32px;
-    border-color: transparent transparent transparent #3aa3ec;
-  }
-  .play:focus-visible { outline: 6px solid #1f7fd1; outline-offset: -6px; }
 
   /* Title and date below each video */
   .caption { padding: 14px 18px 20px; }
@@ -150,7 +120,6 @@
   const endText = document.getElementById("end");
   let videos = [];
   let shown = 0;
-  let playing = null;   // the post whose video is currently playing
 
   // Soft pastel color for each creator's circle, always the same per name
   function colorFor(name) {
@@ -170,20 +139,6 @@
     return d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
   }
 
-  function makePlayButton(video) {
-    const btn = document.createElement("button");
-    btn.className = "play";
-    btn.setAttribute("aria-label", "Play: " + video.title);
-    const img = document.createElement("img");
-    img.src = video.thumbnail;
-    img.alt = "";
-    img.loading = "lazy";
-    const circle = document.createElement("span");
-    circle.className = "circle";
-    btn.append(img, circle);
-    return btn;
-  }
-
   function makePost(video) {
     const post = document.createElement("article");
     post.className = "post";
@@ -201,12 +156,15 @@
     creator.textContent = video.creator;
     head.append(avatar, creator);
 
-    // Video area (starts as a thumbnail with a play button)
+    // Video area: shows the thumbnail until YouTube's player loads on top
     const media = document.createElement("div");
     media.className = "media";
-    const playBtn = makePlayButton(video);
-    playBtn.addEventListener("click", () => play(post, video));
-    media.append(playBtn);
+    const thumb = document.createElement("img");
+    thumb.className = "thumb";
+    thumb.src = video.thumbnail;
+    thumb.alt = "";
+    thumb.loading = "lazy";
+    media.append(thumb);
 
     // Title and date
     const caption = document.createElement("div");
@@ -222,40 +180,76 @@
     post.append(head, media, caption);
     post._video = video;
     post._media = media;
+    nearScreen.observe(post);
     return post;
   }
 
-  function play(post, video) {
-    if (playing && playing !== post) stop(playing);
-    const iframe = document.createElement("iframe");
-    // youtube-nocookie: privacy-enhanced player
-    // rel=0: suggestions at the end stay on the same creator
-    iframe.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(video.id) +
-                 "?autoplay=1&rel=0&playsinline=1&cc_load_policy=1";
-    iframe.title = video.title;
-    iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    iframe.allowFullscreen = true;
-    iframe.referrerPolicy = "strict-origin-when-cross-origin";
-    post._media.replaceChildren(iframe);
-    playing = post;
-    watchVisibility.observe(post);
-  }
+  // ---- YouTube players ----
+  // Players are only created for posts near the screen, and removed when
+  // she scrolls far away, so an older iPad doesn't run out of memory.
+  const players = new Map();   // post -> YouTube player
+  const waiting = new Set();   // posts waiting for YouTube's code to load
+  let youtubeReady = false;
 
-  // Put the thumbnail back, which also stops the video
-  function stop(post) {
-    const playBtn = makePlayButton(post._video);
-    playBtn.addEventListener("click", () => play(post, post._video));
-    post._media.replaceChildren(playBtn);
-    watchVisibility.unobserve(post);
-    if (playing === post) playing = null;
-  }
-
-  // Stop a video once it's scrolled mostly off screen
-  const watchVisibility = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (!e.isIntersecting && e.target === playing) stop(e.target);
+  function loadPlayer(post) {
+    if (players.has(post)) return;
+    if (!youtubeReady) { waiting.add(post); return; }
+    const holder = document.createElement("div");
+    post._media.append(holder);
+    const player = new YT.Player(holder, {
+      host: "https://www.youtube-nocookie.com",   // privacy-enhanced player
+      videoId: post._video.id,
+      width: "100%",
+      height: "100%",
+      playerVars: {
+        rel: 0,              // suggestions at the end stay on the same creator
+        playsinline: 1,      // play inside the feed, not forced full-screen
+        cc_load_policy: 1    // captions on
+      },
+      events: {
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) pauseOthers(player);
+        }
+      }
     });
-  }, { threshold: 0.25 });
+    players.set(post, player);
+  }
+
+  function unloadPlayer(post) {
+    waiting.delete(post);
+    const player = players.get(post);
+    if (!player) return;
+    try { player.destroy(); } catch (e) {}
+    players.delete(post);
+    post._media.querySelectorAll("iframe, div").forEach((el) => el.remove());
+  }
+
+  // Only one video plays at a time
+  function pauseOthers(current) {
+    players.forEach((p) => {
+      if (p === current) return;
+      try {
+        if (p.getPlayerState && p.getPlayerState() === YT.PlayerState.PLAYING) p.pauseVideo();
+      } catch (e) {}
+    });
+  }
+
+  const nearScreen = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) loadPlayer(e.target);
+      else unloadPlayer(e.target);
+    });
+  }, { rootMargin: "700px 0px" });
+
+  // YouTube calls this when its player code has loaded
+  window.onYouTubeIframeAPIReady = function () {
+    youtubeReady = true;
+    waiting.forEach(loadPlayer);
+    waiting.clear();
+  };
+  const ytScript = document.createElement("script");
+  ytScript.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(ytScript);
 
   // Add the next batch of posts
   function showMore() {
